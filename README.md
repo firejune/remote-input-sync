@@ -70,6 +70,86 @@ You choose during installation.
 4. In the background (`&`), it SSHs to the remote Mac and switches there too
 5. Result: both machines stay in sync with near-zero perceived delay
 
+## Manual Setup
+
+<details>
+<summary>If you prefer to set things up manually (click to expand)</summary>
+
+### 1. Build issw
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/firejune/remote-input-sync/main/src/issw.swift -o /tmp/issw.swift
+mkdir -p ~/bin
+swiftc -O /tmp/issw.swift -framework Carbon -o ~/bin/issw
+```
+
+Do the same on the remote Mac via SSH.
+
+### 2. Create toggle script
+
+```bash
+cat > ~/bin/toggle_input_sync.sh << 'EOF'
+#!/bin/bash
+ISSW="$HOME/bin/issw"
+REMOTE_HOST="user@remote-mac.local"  # ← change this
+ABC="com.apple.keylayout.ABC"
+KOREAN="com.apple.inputmethod.Korean.2SetKorean"
+
+current=$("$ISSW")
+if [[ "$current" == *"ABC"* ]]; then
+    "$ISSW" "$KOREAN" >/dev/null 2>&1
+    ssh -o ConnectTimeout=1 -o BatchMode=yes "$REMOTE_HOST" "$ISSW $KOREAN" >/dev/null 2>&1 &
+else
+    "$ISSW" "$ABC" >/dev/null 2>&1
+    ssh -o ConnectTimeout=1 -o BatchMode=yes "$REMOTE_HOST" "$ISSW $ABC" >/dev/null 2>&1 &
+fi
+EOF
+chmod +x ~/bin/toggle_input_sync.sh
+```
+
+### 3. Karabiner rule
+
+Add this to `~/.config/karabiner/karabiner.json` inside `profiles[0].complex_modifications.rules`:
+
+```json
+{
+    "description": "remote-input-sync: Sync input source with remote Mac",
+    "manipulators": [
+        {
+            "conditions": [
+                {
+                    "bundle_identifiers": ["^com\\.apple\\.ScreenSharing$"],
+                    "type": "frontmost_application_if"
+                }
+            ],
+            "from": {
+                "key_code": "spacebar",
+                "modifiers": { "mandatory": ["command"], "optional": ["any"] }
+            },
+            "to": [
+                { "shell_command": "/Users/you/bin/toggle_input_sync.sh" }
+            ],
+            "type": "basic"
+        }
+    ]
+}
+```
+
+Adjust the `from` field for your toggle key:
+- **Ctrl+Space**: `"mandatory": ["control"]`
+- **Fn/Globe**: `{ "apple_vendor_keyboard_key_code": "function" }`
+
+</details>
+
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| `swiftc` not found | `xcode-select --install` |
+| SSH connection refused | Enable Remote Login: System Settings → General → Sharing |
+| Karabiner rule not working | Make sure Karabiner-Elements is running and the rule is enabled |
+| Wrong input source ID | Run `~/bin/issw list` to find your input source IDs |
+
 ## Uninstall
 
 ```bash
